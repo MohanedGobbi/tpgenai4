@@ -1,0 +1,56 @@
+{
+  "model": "mohenedbrk/tp4genai",
+  "hardware": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "base_val": {
+    "accuracy": 0.58,
+    "macro_f1": 0.3133165124754696,
+    "format_rate": 0.99,
+    "n": 100
+  },
+  "base_test": {
+    "accuracy": 0.545,
+    "macro_f1": 0.3023593466424682,
+    "format_rate": 0.94,
+    "n": 200
+  },
+  "grpo_val": {
+    "accuracy": 0.73,
+    "macro_f1": 0.508228535941624,
+    "format_rate": 1.0,
+    "n": 100
+  },
+  "grpo_test": {
+    "accuracy": 0.63,
+    "macro_f1": 0.4388671023965142,
+    "format_rate": 1.0,
+    "n": 200
+  },
+  "per_class_test": {
+    "yes": {
+      "n": 111,
+      "base_correct": 101,
+      "grpo_correct": 79
+    },
+    "no": {
+      "n": 67,
+      "base_correct": 8,
+      "grpo_correct": 47
+    },
+    "maybe": {
+      "n": 22,
+      "base_correct": 0,
+      "grpo_correct": 0
+    }
+  },
+  "base_pred_distribution": {
+    "yes": 179,
+    "nan": 12,
+    "no": 9
+  },
+  "grpo_pred_distribution": {
+    "yes": 114,
+    "no": 86
+  },
+  "grpo_mean_output_words": 47.29,
+  "base_mean_output_words": 25.475
+}

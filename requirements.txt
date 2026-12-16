@@ -1,0 +1,5 @@
+# Libraries needed to run the web app:  pip install -r requirements.txt
+torch                 # runs the neural network (on CPU or GPU)
+transformers>=4.45    # loads the Qwen model and its tokenizer
+accelerate            # helps transformers place the model on the device
+gradio>=4.0           # the web interface
