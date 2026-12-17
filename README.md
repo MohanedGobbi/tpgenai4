@@ -111,7 +111,8 @@ The average answer length went from about 40 tokens at the start to 60–90 toke
 All 200 test answers are in [`results/test_predictions.csv`](results/test_predictions.csv).
 
 ## Demo
-* 🎥 Demo video (1 min): **ADD_VIDEO_LINK_HERE**
+* 🎥 Demo video (57 s): [demo/lab04_demo.mp4](demo/lab04_demo.mp4)  
+  It shows the model on Hugging Face, the web app answering two real test questions, the results and this repository.
 
 ## How to run the app
 ```bash
