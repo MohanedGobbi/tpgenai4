@@ -1,7 +1,8 @@
 # 🩺 PubMedQA yes/no/maybe: a small LLM trained with reinforcement learning (GRPO)
 
 Lab 04 · GenAI ING5 · University Kasdi Merbah – Ouargla (2026/2027)
-**Group:** Student 1 Name · Student 2 Name
+
+**Group:** Mohened Gobbi · Gouas Mohemd El Hadi
 
 ![The web app answering a question](results/app_screenshot.jpg)
 
