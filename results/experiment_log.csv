@@ -1,0 +1,6 @@
+run,name,changed,value,learning_rate,num_generations,beta,temperature,lora_r,steps,train_reward_last10,val_acc,val_macro_f1,val_format,minutes,kept
+1,run1_baseline,baseline,,2e-05,4,0.04,0.9,16,60,0.650,0.69,0.470,1.0,14.1,True
+2,run2_learning_rate_5e-05,learning_rate,5e-05,5e-05,4,0.04,0.9,16,60,0.637,0.71,0.484,1.0,12.8,True
+3,run3_num_generations_8,num_generations,8,5e-05,8,0.04,0.9,16,60,0.550,0.73,0.496,1.0,14.1,True
+4,run4_beta_0.0,beta,0.0,5e-05,8,0.0,0.9,16,60,0.438,0.58,0.310,1.0,5.0,False
+5,run5_temperature_1.1,temperature,1.1,5e-05,8,0.04,1.1,16,60,0.400,0.55,0.237,1.0,14.1,False

@@ -27,6 +27,8 @@ These are the numbers from the Kaggle run (also written on the model card). We r
 on our own PC (RTX 3050 Laptop GPU) with the same split, prompt and evaluation code, and got exactly the same
 accuracy and macro-F1. Details are in [`results/retest_results.json`](results/retest_results.json).
 
+![Confusion matrices](results/confusion_matrices.png)
+
 **What changed, class by class** (correct answers / questions in the test set):
 
 | Gold answer | Base model | GRPO model |
@@ -38,8 +40,8 @@ accuracy and macro-F1. Details are in [`results/retest_results.json`](results/re
 
 The base model answers "yes" to almost everything (179 of 200 answers). After GRPO it answers "yes" 114 times
 and "no" 86 times, so it now finds most of the "no" questions (8 → 47) at the cost of some "yes" questions
-(101 → 79). It never answers "maybe", which is the rarest class (11 % of the data). Confusion matrices:
-[`results/confusion_matrices.png`](results/confusion_matrices.png).
+(101 → 79). It never answers "maybe", which is the rarest class (11 % of the data): of the 22 "maybe" questions it
+answers "yes" to 15 and "no" to 7.
 
 Validation set (100 questions, used to choose the settings): base 0.580 → GRPO 0.730 accuracy.
 
@@ -48,18 +50,32 @@ Best setting, used for the final 200-step run:
 `learning_rate = 5e-5`, `num_generations = 8`, `beta = 0.04`, `temperature = 0.9`, `lora_r = 16`,
 batch 8 × 2 gradient accumulation = 16 sampled answers per update.
 
-### Experiment log (one hyper-parameter changed per run, 60 steps each, validation set)
-| Run | Change from the best setting so far | Kept? |
-|---|---|---|
-| 1 | baseline: lr 2e-5, G = 4, beta 0.04, temperature 0.9, r = 16 | reference |
-| 2 | `learning_rate` 2e-5 → 5e-5 | ✅ kept (validation accuracy went up) |
-| 3 | `num_generations` 4 → 8 | ✅ kept (validation accuracy went up) |
-| 4 | `beta` 0.04 → 0.0 | ❌ not kept |
-| 5 | `temperature` 0.9 → 1.1 | ❌ not kept |
+### Experiment log (one hyper-parameter changed per run, 60 steps each, validation set of 100 questions)
+Base model on the validation set: accuracy 0.58, macro-F1 0.313.
 
-The notebook keeps a change only when the validation accuracy improves, so the "kept" column follows from the
-final settings above. The validation accuracy of every run and the training curves are printed in the executed
-notebook.
+| Run | Change from the best setting so far | Val accuracy | Val macro-F1 | Train reward (last 10 steps) | Minutes (T4) | Kept? |
+|---|---|---|---|---|---|---|
+| 1 | baseline: lr 2e-5, G = 4, beta 0.04, temperature 0.9, r = 16 | 0.69 | 0.470 | 0.650 | 14.1 | ✅ |
+| 2 | `learning_rate` 2e-5 → 5e-5 | 0.71 | 0.484 | 0.637 | 12.8 | ✅ |
+| 3 | `num_generations` 4 → 8 | **0.73** | **0.496** | 0.550 | 14.1 | ✅ |
+| 4 | `beta` 0.04 → 0.0 | 0.58 | 0.310 | 0.438 | 5.0 | ❌ |
+| 5 | `temperature` 0.9 → 1.1 | 0.55 | 0.237 | 0.400 | 14.1 | ❌ |
+
+A change is kept only if the validation accuracy goes up. Without the KL penalty (run 4) the answers became very
+short (that run's validation took 6 s instead of about a minute) and the score fell back to the base model's level.
+With more randomness (run 5) the model drifted towards answering "yes", with a macro-F1 close to that of always
+answering "yes" (≈ 0.24). The training reward is not comparable between runs: it is measured on only 2 to 4
+questions per step, and runs with G = 8 see different questions per step than runs with G = 4.
+
+![Experiments](results/experiments.png)
+
+**Final run** (best setting, 200 steps, 45 minutes on the T4): validation accuracy 0.730, macro-F1 0.508. That is the
+same accuracy as run 3 after 60 steps, so the longer training mainly helped the macro-F1 a little.
+
+![Final run: reward, KL and answer length](results/final_reward_curve.png)
+
+The KL to the original model stays small (mostly under 0.1), so the trained model did not drift far from Qwen.
+The average answer length went from about 40 tokens at the start to 60–90 tokens.
 
 ## 5 examples from the test set (3 correct, 2 failures)
 | # | Question | Gold | Base | GRPO | Result |
@@ -115,8 +131,8 @@ The app runs the model on your own computer. It uses no paid or online AI servic
 |---|---|
 | `app.py` | The Gradio web app (commented block by block) |
 | `requirements.txt` | Libraries needed by the app |
-| `notebook/lab04_grpo_pubmedqa.ipynb` | The training notebook that was run on Kaggle |
-| `results/` | Re-test results of the published model: metrics, confusion matrices, all test predictions, app screenshot |
+| `notebook/lab04_grpo_pubmedqa.ipynb` | The training notebook as it ran on Kaggle, with all its outputs |
+| `results/` | Plots and experiment log from the Kaggle run; re-test of the published model (`retest_results.json`, `test_predictions.csv`); app screenshot |
 | `tools/retest_hf_model.py` | Script that re-tests the published model with the notebook's own split, prompt and evaluation code |
 | `EXPLANATION.md` | Study guide: concepts, pipeline, notebook walk-through, results and likely questions |
 

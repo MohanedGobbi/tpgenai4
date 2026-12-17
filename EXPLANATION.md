@@ -16,7 +16,8 @@
    **1** if correct and **0** if not, and the model learns to prefer the answers that beat the group average. Only
    small **LoRA** adapters (≈ 1.8 % of the weights) were trained, for 200 steps on a free **Kaggle T4 GPU**.
 3. We chose the settings on the validation set, changing one at a time: a higher learning rate (5e-5) and 8 answers
-   per question helped; removing the KL "leash" (beta = 0) or more randomness (temperature 1.1) did not.
+   per question helped (validation accuracy 0.69 → 0.71 → 0.73); removing the KL "leash" (beta = 0) or more
+   randomness (temperature 1.1) made it worse (0.58 and 0.55).
 4. On the 200 test questions (used once): **accuracy 54.5 % → 63.0 %**, **macro-F1 0.302 → 0.439**. The base model
    answered "yes" to almost everything; the trained one now finds **47 of the 67 "no" questions (before: 8)**.
 5. The model is public at **https://huggingface.co/mohenedbrk/tp4genai** and is used by a **Gradio web app**
@@ -216,7 +217,7 @@ The same in plain text:
 | `per_device_train_batch_size` × `gradient_accumulation_steps` | 8 × 2 = 16 | Sampled answers used for one update. With G = 8: 16 = 2 questions × 8 answers (with G = 4: 4 questions × 4 answers). | The GPU processes 8 answers at a time and adds up 2 small batches before each update. |
 | `max_completion_length` | 160 tokens | Longest answer the model may write during training. | Enough for 2–3 sentences + "Answer: …"; longer answers are cut (and then usually get reward 0). |
 | `max_steps` | 60 per experiment, 200 final | Number of updates. | Final run: 200 steps × 16 answers = 3,200 sampled answers; with G = 8 that is 400 different questions ≈ 57 % of the 700 training questions. |
-| `lr_scheduler_type`, `warmup_ratio` | cosine, 5 % | The learning rate rises during the first 5 % of steps, then slowly decreases to 0. | Avoids big jumps at the start and settles the model at the end. Note: recent TRL/transformers versions removed `warmup_ratio`, and the notebook keeps only arguments that exist, so with those versions the run had no warmup (only the cosine decay). |
+| `lr_scheduler_type`, `warmup_ratio` | cosine, 5 % | The learning rate rises during the first 5 % of steps, then slowly decreases to 0. | Avoids big jumps at the start and settles the model at the end. Note: TRL 1.20 (used on Kaggle) no longer has `warmup_ratio`, and the notebook keeps only arguments that exist, so our run had no warmup, only the cosine decay. |
 
 ---
 
@@ -312,20 +313,51 @@ model was wrong on **45** questions, and the opposite happens on **28** question
 accuracy alone the gain is *likely* real but not proven at the usual 5 % level with only 200 questions. The change on
 "no" questions (8 → 47 correct) is far too large to be luck.
 
-### Hyper-parameter experiments
-| Run | Change (one at a time) | Kept? |
-|---|---|---|
-| 1 | baseline: lr 2e-5, G = 4, beta 0.04, temperature 0.9, r = 16 | reference |
-| 2 | learning rate 2e-5 → 5e-5 | ✅ kept |
-| 3 | num_generations 4 → 8 | ✅ kept |
-| 4 | beta 0.04 → 0 | ❌ not kept |
-| 5 | temperature 0.9 → 1.1 | ❌ not kept |
+### Hyper-parameter experiments (validation set, 60 steps each, on the Kaggle T4)
+The base model scores 0.58 accuracy and 0.313 macro-F1 on the validation set.
 
-A change is kept only if the validation accuracy goes up, so this follows from the final settings
-(lr 5e-5, G = 8, beta 0.04, temperature 0.9). **What it means:** with only 60 steps a bigger learning rate lets the
-model change enough to matter; 8 answers per question give more groups with both right and wrong answers (more
-learning signal); keeping the KL penalty and the normal temperature was better. The exact validation accuracy of
-each run and the training curves (reward, KL, answer length) are in the executed notebook.
+| Run | Change (one at a time) | Val accuracy | Val macro-F1 | Minutes | Kept? |
+|---|---|---|---|---|---|
+| 1 | baseline: lr 2e-5, G = 4, beta 0.04, temperature 0.9, r = 16 | 0.69 | 0.470 | 14.1 | ✅ |
+| 2 | learning rate 2e-5 → 5e-5 | 0.71 | 0.484 | 12.8 | ✅ |
+| 3 | num_generations 4 → 8 | **0.73** | **0.496** | 14.1 | ✅ |
+| 4 | beta 0.04 → 0 | 0.58 | 0.310 | 5.0 | ❌ |
+| 5 | temperature 0.9 → 1.1 | 0.55 | 0.237 | 14.1 | ❌ |
+| final | best setting, 200 steps | 0.73 | 0.508 | 45.4 | (used for the test) |
+
+**How to read it:**
+* **Run 1** already jumps from 0.58 to 0.69: the first 60 steps of RL give the biggest gain.
+* **Run 2:** a bigger learning rate lets the model change more in only 60 steps (+2 points).
+* **Run 3:** with 8 answers per question, more groups contain both right and wrong answers, so more questions give
+  a learning signal (+2 points).
+* **Run 4 (no KL penalty) failed:** without the "leash", the model's answers became very short (the validation took
+  6 seconds instead of about a minute, and the training only 5 minutes) and the score fell back to the base level.
+  This is a nice illustration of why the KL penalty exists.
+* **Run 5 (more randomness) failed:** with temperature 1.1 the sampled answers are noisier, and the model drifted
+  towards "yes": its macro-F1 (0.237) is close to that of always answering "yes" (≈ 0.24).
+* **Final run:** 200 steps gave the **same accuracy as run 3 after 60 steps** (0.73) and a slightly better macro-F1.
+  So longer training did not help much: a limitation to mention.
+* Each step uses 16 sampled answers, i.e. only 2–4 questions, so the training reward per step is very noisy and is
+  not a fair way to compare runs; that is why we compare runs on the validation set.
+
+### Training curves of the final run (`results/final_reward_curve.png`)
+* **Reward:** jumps around between 0 and 1 from step to step (each step sees only 2 new questions); its rolling mean
+  stays around 0.5–0.8. It does not climb smoothly because every step uses *different* questions, some easy, some hard.
+* **KL to the original model:** stays small (mostly under 0.1, a few spikes up to ≈ 0.23): the model changed its
+  answers without drifting far from Qwen, as intended with beta = 0.04.
+* **Answer length:** about 40 tokens at step 1, above 100 tokens during the first 30 steps, then 40–60, and 60–90 at
+  the end. The model is free to choose its length; the reward only checks the final answer.
+
+### Small quirks in the Kaggle output (in case a professor notices them)
+* **"Prompt length (tokens): mean 2, max 2"** is a display bug, not a real length: in the new transformers version,
+  `apply_chat_template(..., tokenize=True)` returns a small dictionary (2 keys) instead of a list of tokens, so `len()`
+  gives 2. With the same tokenizer the real prompt length is **386 tokens on average, 494 at most** (we measured it
+  with `return_dict=False`). Training was not affected.
+* **No warmup:** the notebook asks for `warmup_ratio=0.05`, but TRL 1.20 (the version printed by the setup cell) no
+  longer has this argument, and the notebook keeps only arguments that exist, so the run used the cosine decay
+  without warmup. Same for `max_prompt_length`, which had no effect anyway (prompts are under 512 tokens).
+* **The GitHub push from Kaggle failed** (error 403: the token saved in Kaggle was not allowed to write to the
+  repository), so we pushed the code from our PC instead.
 
 ### Five examples (from the test set)
 1. *Does frozen section alter surgical management of multinodular thyroid disease?* Gold **no**, model **no** ✅
@@ -345,8 +377,10 @@ each run and the training curves (reward, KL, answer length) are in the executed
 * **Small model** (0.5 B parameters): limited medical knowledge and reasoning.
 * **Small and unbalanced data**: 700 training questions, only ≈ 11 % "maybe".
 * **Short training**: with G = 8, 200 steps show the model only 400 of the 700 training questions; experiments used
-  only 60 steps, so the best setting for 60 steps may not be the best for 200.
-* **Noisy model selection**: the validation set has only 100 questions, so one question = 1 point of accuracy.
+  only 60 steps, so the best setting for 60 steps may not be the best for 200. In fact the final 200-step run reached
+  the same validation accuracy (0.73) as the 60-step run 3.
+* **Noisy model selection**: the validation set has only 100 questions, so one question = 1 point of accuracy. Runs 2
+  and 3 were kept for a gain of only 2 questions each, which could partly be luck.
 * **One seed**: we did not repeat runs with different seeds, so we cannot give error bars.
 * **The reward checks only the final word**, not the reasoning: an answer can be right for the wrong reason.
 * **Context cut to 380 tokens**: part of a long abstract may be lost.
@@ -378,7 +412,8 @@ GRPO works well with 0/1 rewards because it compares answers **inside a group**:
 **3. What does beta do?**
 It is the weight of the KL penalty: it keeps the trained model close to the original Qwen. Higher beta = safer but
 slower learning; beta = 0 = no limit (faster, but risk of forgetting or strange text). We tested 0.04 vs 0: removing
-the penalty did **not** improve the validation accuracy, so we kept beta = 0.04.
+the penalty made the answers very short and dropped the validation accuracy from 0.73 to 0.58 (the base model's
+level), so we kept beta = 0.04.
 
 **4. Why LoRA?**
 We train ≈ 8.8 M parameters (1.8 %) instead of 494 M: it fits on a free GPU, it is faster, it overfits less on 700
@@ -431,7 +466,8 @@ the evidence is mixed or limited, which is subtle even for humans. During RL a g
 
 **14. Where did you train the model, and what did you run on your own computer?**
 The real training ran on a free **Kaggle T4 GPU (16 GB)**, with the settings of the notebook: fp16, 8 answers per
-micro-batch × 2 accumulation steps, evaluation batch 16, and all four experiments (including G = 8). Our laptop GPU
+micro-batch × 2 accumulation steps, evaluation batch 16, and all four experiments (including G = 8). Each
+experiment took about 13–14 minutes and the final 200-step run 45 minutes (≈ 14 seconds per step). Our laptop GPU
 (RTX 3050, 4 GB) was too small and slow for the full RL run (in a short test, one training step took about a minute
 and the memory overflowed into normal RAM), so we used it to test that every cell works, to **re-test the published
 model** on the same test set, and to **run the web app**. The data, prompt, reward and algorithm are the same everywhere.
